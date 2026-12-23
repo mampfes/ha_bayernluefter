@@ -1,0 +1,29 @@
+{
+  "options": {
+    "step": {
+      "simple_options": {
+        "data": {
+          "scan_interval": "Abfrageintervall"
+        }
+      }
+    }
+  },
+  "config": {
+    "abort": {
+      "already_configured": "Das Gerät ist bereits eingerichtet"
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen. Prüfe die IP-Adresse oder den Hostnamen."
+    },
+    "step": {
+      "user": {
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname."
+        }
+      }
+    }
+  }
+}
