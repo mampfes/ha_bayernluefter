@@ -4,8 +4,6 @@ import logging
 import aiohttp
 import json
 from http import HTTPStatus
-from enum import Enum
-from dataclasses import dataclass
 
 from typing import Dict
 
@@ -17,38 +15,12 @@ ENDPOINT_POWER_OFF = "?power=off"
 ENDPOINT_BUTTON_POWER = "?button=power"
 ENDPOINT_BUTTON_TIMER = "?button=timer"
 ENDPOINT_SPEED = "?speed={}"
-ENDPOINT_UPDATE_CHECK = "?updatecheck=1"
 
 # The following motor speed controls are only available if device is switched off!
 # and firmware version >= WS32240427
 ENDPOINT_SPEED_IN = "?speedIn={}"
 ENDPOINT_SPEED_OUT = "?speedOut={}"
 ENDPOINT_SPEED_ANTI_FREEZE = "?speedFrM={}"
-
-SERVER_URL = "https://www.bayernluft.de"
-
-
-class UpdateTarget(Enum):
-    WLAN32 = "wlan32"
-    WLAN = "wlan"
-
-
-@dataclass
-class UpdateTargetInfo:
-    release_url: str
-    version_url: str
-
-
-UPDATE_TARGET_INFOS = {
-    UpdateTarget.WLAN: UpdateTargetInfo(
-        release_url=f"{SERVER_URL}/de/wlan_changelist.html",
-        version_url=f"{SERVER_URL}/de/download/wlan/version.txt",
-    ),
-    UpdateTarget.WLAN32: UpdateTargetInfo(
-        release_url=f"{SERVER_URL}/de/wlan32_changelist.html",
-        version_url=f"{SERVER_URL}/de/download/wlan32/version.txt",
-    ),
-}
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,8 +41,6 @@ class Bayernluefter:
         self.url = construct_url(ip)
         self._session = session
         self._data = {}  # type: Dict[str, Any]
-        self._latest_version = {}
-        self._update_target: UpdateTarget | None = None
 
     async def update(self) -> None:
         # try to get JSON response
@@ -78,13 +48,6 @@ class Bayernluefter:
 
         # convert into native types
         self._data = {key: convert(key, value) for key, value in data.items()}
-
-        # estimate update target
-        if self._update_target is None:
-            if self._data.get("FW_MainController", "").startswith("Rev2."):
-                self._update_target = UpdateTarget.WLAN32
-            else:
-                self._update_target = UpdateTarget.WLAN
 
     async def _send_request(self, target):
         url = f"{self.url}{target}"
@@ -128,41 +91,3 @@ class Bayernluefter:
     async def set_speed_anti_freeze(self, level: int):
         assert 0 <= level <= 50, "Level must be between 0 and 50"
         await self._send_request(ENDPOINT_SPEED_ANTI_FREEZE.format(level))
-
-    async def update_check(self):
-        await self._send_request(ENDPOINT_UPDATE_CHECK)
-
-    async def poll_latest_versions(self):
-        for target in UpdateTarget:
-            await self._poll_latest_version(target)
-
-    async def _poll_latest_version(self, target: UpdateTarget):
-        """Fetch latest version from Bayernluft server"""
-        try:
-            async with self._session.get(
-                UPDATE_TARGET_INFOS[target].version_url
-            ) as response:
-                response.raise_for_status()
-                self._latest_version[target] = await response.text(
-                    encoding="ascii", errors="ignore"
-                )
-        except:
-            _LOGGER.error(f"Failed to fetch firmware info for {target}")
-
-    @property
-    def latest_wifi_version(self) -> str:
-        return self._latest_version.get(self._update_target)
-
-    @property
-    def installed_wifi_version(self) -> str:
-        if self._update_target in (UpdateTarget.WLAN32, UpdateTarget.WLAN):
-            return self._data.get("FW_WiFi")
-
-        return None
-
-    @property
-    def wifi_release_url(self) -> str:
-        info = UPDATE_TARGET_INFOS.get(self._update_target)
-        if info is not None:
-            return info.release_url
-        return None
