@@ -4,6 +4,7 @@ Config flow for bayernluefter component.
 
 import logging
 import voluptuous as vol
+from aiohttp import ClientError
 from homeassistant.const import (
     CONF_HOST,
     CONF_MAC,
@@ -87,7 +88,7 @@ class ConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             device = Bayernluefter(user_input[CONF_HOST], session)
             await device.update()
-        except ValueError:
+        except (ClientError, TimeoutError, ValueError):
             errors["base"] = "cannot_connect"
         else:
             user_input[CONF_MAC] = format_mac(device.data["MAC"])

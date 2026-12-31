@@ -6,7 +6,6 @@ import logging
 from datetime import timedelta
 from typing import Any
 from aiohttp import ClientError
-from requests.exceptions import RequestException
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
@@ -15,8 +14,11 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo, format_mac
 from homeassistant.helpers.entity import Entity, EntityDescription
 from homeassistant.helpers.entity_registry import RegistryEntry, async_migrate_entries
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
 
 from .pyernluefter import Bayernluefter
 
@@ -121,6 +123,7 @@ class BayernluefterDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """Initialize."""
         self._device = device
+        self._failure_counter = 0
 
         super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=update_interval)
 
@@ -129,12 +132,16 @@ class BayernluefterDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             await self._device.update()
             self._failure_counter = 0
-        except (ClientError, RequestException):
+            return self._device.data
+        except (ClientError, ValueError, TimeoutError) as err:
             self._failure_counter += 1
             if self._failure_counter == 3:
                 _LOGGER.error("3 consecutive errors")
             if self._failure_counter >= 3:
-                raise
+                raise UpdateFailed(
+                    f"Could not update Bayernluefter data after 3 attempts: {err}"
+                ) from err
+            return self._device.data
 
 
 class BayernluefterEntity(CoordinatorEntity, Entity):

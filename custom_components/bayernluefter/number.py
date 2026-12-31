@@ -1,20 +1,14 @@
-"""
-Support for Bayernluefter fan speed via HA number.
-"""
+"""Support for Bayernluefter fan speed via HA number."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import logging
 
-from homeassistant.components.number import (
-    NumberEntity,
-    NumberEntityDescription,
-    NumberDeviceClass,
-)
+from homeassistant.components.number import NumberEntity, NumberEntityDescription
 
 from . import (
-    BayernluefterEntity,
     BayernluefterDataUpdateCoordinator as DataUpdateCoordinator,
+    BayernluefterEntity,
 )
 from .const import DOMAIN
 from .pyernluefter import Bayernluefter
@@ -26,7 +20,7 @@ _LOGGER = logging.getLogger(__name__)
 class BayernluftNumberEntityDescription(NumberEntityDescription):
     """Describes a Bayernluft number entity."""
 
-    value_fn: Callable[[Bayernluefter], float]
+    value_fn: Callable[[Bayernluefter, int], Awaitable[None]]
 
 
 NUMBER_TYPES: tuple[BayernluftNumberEntityDescription, ...] = (
@@ -36,7 +30,6 @@ NUMBER_TYPES: tuple[BayernluftNumberEntityDescription, ...] = (
         native_min_value=0,
         native_max_value=10,
         native_step=1,
-        device_class=NumberDeviceClass.SPEED,
         value_fn=lambda luefter, speed: luefter.set_speed_in(speed),
     ),
     BayernluftNumberEntityDescription(
@@ -45,7 +38,6 @@ NUMBER_TYPES: tuple[BayernluftNumberEntityDescription, ...] = (
         native_min_value=0,
         native_max_value=10,
         native_step=1,
-        device_class=NumberDeviceClass.SPEED,
         value_fn=lambda luefter, speed: luefter.set_speed_out(speed),
     ),
     BayernluftNumberEntityDescription(
@@ -54,7 +46,6 @@ NUMBER_TYPES: tuple[BayernluftNumberEntityDescription, ...] = (
         native_min_value=0,
         native_max_value=50,
         native_step=5,
-        device_class=NumberDeviceClass.SPEED,
         value_fn=lambda luefter, speed: luefter.set_speed_anti_freeze(speed),
     ),
 )
@@ -83,6 +74,7 @@ class BayernluefterNumber(BayernluefterEntity, NumberEntity):
 
     @property
     def available(self) -> bool:
+        """Return whether the control is available."""
         return (
             super().available
             and self.entity_description.key in self._device.data
@@ -96,4 +88,6 @@ class BayernluefterNumber(BayernluefterEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the native value."""
-        await self.entity_description.value_fn(self._device, value)
+        level = int(value)
+        await self.entity_description.value_fn(self._device, level)
+        await self.coordinator.async_refresh()

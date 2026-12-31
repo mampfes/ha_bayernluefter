@@ -5,7 +5,7 @@ import aiohttp
 import json
 from http import HTTPStatus
 
-from typing import Dict
+from typing import Any
 
 from .convert import convert
 
@@ -33,6 +33,16 @@ def construct_url(ip_address: str) -> str:
     return ip_address
 
 
+def normalize_level(level: int | float, minimum: int, maximum: int) -> int:
+    """Convert a numeric level to an integer within the supported range."""
+    normalized = int(level)
+    if normalized != level:
+        raise ValueError("Level must be a whole number")
+    if not minimum <= normalized <= maximum:
+        raise ValueError(f"Level must be between {minimum} and {maximum}")
+    return normalized
+
+
 class Bayernluefter:
     """Interface to communicate with the Bayernluefter."""
 
@@ -40,7 +50,7 @@ class Bayernluefter:
         """Initialize the object."""
         self.url = construct_url(ip)
         self._session = session
-        self._data = {}  # type: Dict[str, Any]
+        self._data: dict[str, Any] = {}
 
     async def update(self) -> None:
         # try to get JSON response
@@ -57,7 +67,7 @@ class Bayernluefter:
             return await response.text(encoding="ascii", errors="ignore")
 
     @property
-    def data(self) -> Dict:
+    def data(self) -> dict[str, Any]:
         """Return all details of the Bayernluefter."""
         return self._data
 
@@ -77,17 +87,17 @@ class Bayernluefter:
         await self._send_request(ENDPOINT_SPEED.format(0))
 
     async def set_speed(self, level: int):
-        assert 1 <= level <= 10, "Level must be between 1 and 10"
+        level = normalize_level(level, 1, 10)
         await self._send_request(ENDPOINT_SPEED.format(level))
 
     async def set_speed_in(self, level: int):
-        assert 0 <= level <= 10, "Level must be between 0 and 10"
+        level = normalize_level(level, 0, 10)
         await self._send_request(ENDPOINT_SPEED_IN.format(level))
 
     async def set_speed_out(self, level: int):
-        assert 0 <= level <= 10, "Level must be between 0 and 10"
+        level = normalize_level(level, 0, 10)
         await self._send_request(ENDPOINT_SPEED_OUT.format(level))
 
     async def set_speed_anti_freeze(self, level: int):
-        assert 0 <= level <= 50, "Level must be between 0 and 50"
+        level = normalize_level(level, 0, 50)
         await self._send_request(ENDPOINT_SPEED_ANTI_FREEZE.format(level))
